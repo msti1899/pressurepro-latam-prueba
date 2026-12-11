@@ -27,7 +27,14 @@ const ContactModal = ({ isOpen, onClose, type = 'contact' }) => {
 
   const handleChange = (e) => setForm(prev => ({ ...prev, [e.target.name]: e.target.value }));
   const emailInvalid = emailTouched && form.email.length > 0 && !EMAIL_RE.test(form.email);
-  const isValid = agreed && phoneValid && form.name.trim() && EMAIL_RE.test(form.email) && form.message.trim();
+  const isValid =
+    agreed &&
+    phoneValid &&
+    form.name.trim() &&
+    form.company.trim() &&
+    form.phone.trim() &&
+    EMAIL_RE.test(form.email) &&
+    form.message.trim();
 
   const titleMap = {
     quote: ctaTexts.quoteModalTitle || cm.title,
@@ -111,7 +118,7 @@ const ContactModal = ({ isOpen, onClose, type = 'contact' }) => {
                   className='w-full bg-black/30 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all'
                 />
                 <input
-                  name='company' value={form.company} onChange={handleChange}
+                  name='company' value={form.company} onChange={handleChange} required
                   placeholder={cm.companyPlaceholder || 'Empresa'}
                   className='w-full bg-black/30 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all'
                 />
@@ -124,9 +131,9 @@ const ContactModal = ({ isOpen, onClose, type = 'contact' }) => {
                       setForm(prev => ({ ...prev, phone: formattedValue }));
                     }}
                     isValid={(value, country) => {
-                      if (!value || value === country.dialCode) { setPhoneValid(true); return true; }
+                      if (!value) { setPhoneValid(true); return true; }
                       const digits = value.replace(/\D/g, '');
-                      const valid = digits.length >= 7;
+                      const valid = value !== country.dialCode && digits.length >= 7;
                       setPhoneValid(valid);
                       return valid || cm.phoneError || 'Número inválido';
                     }}

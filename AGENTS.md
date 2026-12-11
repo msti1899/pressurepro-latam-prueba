@@ -63,6 +63,7 @@ Key config files:
 ### Environment Variables
 - `RESEND_API_KEY` — **required** for contact form (`pages/api/contact.js`); emails fail silently without it
 - `CONTACT_EMAIL` — recipient for contact form (defaults to `info@pressurepro-latam.com`)
+- `CRM_CONTACT_URL` — optional; CRM lead endpoint for the contact form (defaults to the production CRM)
 - `NEXT_PUBLIC_BASE_URL` — used for hreflang alternate URLs (defaults to `https://pressurepro-latam.com`)
 - Copy `.env.example` → `.env.local` for local development
 

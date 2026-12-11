@@ -3,6 +3,9 @@ import { LRUCache } from 'lru-cache';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'info@pressurepro-latam.com';
+const CRM_CONTACT_URL =
+  process.env.CRM_CONTACT_URL || 'https://crm-pressurepro-phi.vercel.app/api/contacto';
+const CRM_TIMEOUT_MS = 8000;
 
 const RATE_LIMIT_MAX = 5;
 const RATE_LIMIT_WINDOW = 60 * 1000;
@@ -27,6 +30,43 @@ function safeSubject(str) {
   return String(str).replace(/\r?\n/g, ' ').trim();
 }
 
+function getCrmType(formType) {
+  if (formType === 'quote') return 'Cotización';
+  if (formType === 'demo') return 'Demo';
+  return 'Contacto';
+}
+
+async function sendLeadToCrm({ name, company, phone, email, message, formType }) {
+  try {
+    const response = await fetch(CRM_CONTACT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        nombre: name,
+        empresa: company,
+        telefono: phone,
+        email,
+        mensaje: `[${getCrmType(formType)}] ${message}`.trim(),
+      }),
+      signal: AbortSignal.timeout(CRM_TIMEOUT_MS),
+    });
+
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '');
+      console.error(
+        '[contact] CRM rechazó el lead:',
+        response.status,
+        detail.slice(0, 500)
+      );
+    }
+  } catch (err) {
+    console.error(
+      '[contact] No se pudo enviar el lead al CRM:',
+      err?.cause?.message || err?.message || err
+    );
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ message: 'Method not allowed' });
@@ -44,9 +84,16 @@ export default async function handler(req, res) {
     return res.status(500).json({ message: 'RESEND_API_KEY no configurado.' });
   }
 
-  const { name, company, phone, email, message, subject: formType } = req.body;
+  const body = req.body || {};
+  const text = (value) => (typeof value === 'string' ? value.trim() : '');
+  const name = text(body.name);
+  const company = text(body.company);
+  const phone = text(body.phone);
+  const email = text(body.email);
+  const message = text(body.message);
+  const formType = text(body.subject);
 
-  if (!name || !email || !message) {
+  if (!name || !company || !phone || !email || !message) {
     return res.status(400).json({ message: 'Faltan campos requeridos.' });
   }
 
@@ -65,7 +112,7 @@ export default async function handler(req, res) {
   const accentColor = formType === 'demo' ? '#0077b9' : '#005f94';
 
   try {
-    const { data, error } = await resend.emails.send({
+    const { error } = await resend.emails.send({
       from: 'Formulario Web <formulario@pressurepro-latam.com>',
       to: CONTACT_EMAIL,
       replyTo: email,
@@ -93,11 +140,18 @@ export default async function handler(req, res) {
       console.error('[contact] Resend error:', error);
       return res.status(500).json({ message: error.message || 'Error de Resend.' });
     }
-
-    return res.status(200).json({ message: 'ok' });
   } catch (err) {
     console.error('[contact] Unexpected error:', err);
     return res.status(500).json({ message: err.message || 'Error al enviar el email.' });
   }
+
+  // El CRM recibe los valores crudos, sin las entidades HTML usadas en el mail.
+  try {
+    await sendLeadToCrm({ name, company, phone, email, message, formType });
+  } catch (err) {
+    console.error('[contact] Error inesperado enviando al CRM:', err);
+  }
+
+  return res.status(200).json({ message: 'ok' });
 }
 
